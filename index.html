@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Media Recommender</title>
+    <!-- Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        /* Custom styles */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #111827; /* Dark background */
+        }
+        /* Custom scrollbar for a better look */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #1f2937;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #4f46e5;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #6366f1;
+        }
+        /* Style for the keyword tags */
+        .keyword-tag {
+            transition: all 0.2s ease-in-out;
+        }
+        .keyword-tag:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(79, 70, 229, 0.4);
+        }
+        /* Animation for recommendation cards */
+        .recommendation-card {
+            opacity: 0;
+            transform: translateY(20px);
+            animation: fadeIn 0.5s forwards;
+        }
+        @keyframes fadeIn {
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+    </style>
+</head>
+<body class="text-gray-200">
+
+    <div class="container mx-auto p-4 md:p-8 max-w-5xl">
+
+        <!-- Header Section -->
+        <header class="text-center mb-8 md:mb-12">
+            <div class="flex items-center justify-center gap-4 mb-2">
+                <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-indigo-400"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.72"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.72-1.72"></path></svg>
+                <h1 class="text-4xl md:text-5xl font-bold bg-gradient-to-r from-indigo-400 to-purple-500 text-transparent bg-clip-text">
+                    Movies Recommender
+                </h1>
+            </div>
+            <p class="text-gray-400 text-lg">
+                Enter a movie or TV show to get similar recommendations.
+            </p>
+        </header>
+
+        <!-- Input Section -->
+        <div class="bg-gray-800 p-6 rounded-2xl shadow-lg mb-8 md:mb-12 border border-gray-700">
+            <div class="flex flex-col sm:flex-row gap-4">
+                <input type="text" id="search-input" placeholder="Enter a movie or TV show name..." class="flex-grow p-4 bg-gray-900 text-gray-200 rounded-lg border-2 border-gray-700 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500 outline-none transition duration-300">
+                <button id="search-btn" class="bg-indigo-600 text-white font-semibold py-3 px-8 rounded-lg hover:bg-indigo-700 focus:outline-none focus:ring-4 focus:ring-indigo-500 focus:ring-opacity-50 transition duration-300 transform hover:scale-105 shadow-lg">
+                    Get Recommendations
+                </button>
+            </div>
+        </div>
+
+        <!-- Status/Error Display -->
+        <div id="status-container" class="text-center my-4"></div>
+
+        <!-- Results Section -->
+        <div id="results-container" class="hidden">
+            <!-- Recommendations Section -->
+            <div class="mt-12">
+                <h2 id="recommendations-title" class="text-2xl font-bold text-gray-200 mb-4 border-l-4 border-purple-500 pl-4">Recommendations</h2>
+                <div id="recommendations-output" class="grid grid-cols-1 gap-6">
+                    <!-- Recommendation cards will be injected here -->
+                </div>
+            </div>
+        </div>
+         <!-- Footer -->
+        <footer class="text-center mt-12 text-gray-500 text-sm">
+            <p>&copy; 2025 Media Recommender. Powered by TMDb.</p>
+        </footer>
+    </div>
+
+    <script>
+        // DOM element references
+        const searchInput = document.getElementById('search-input');
+        const searchBtn = document.getElementById('search-btn');
+        const statusContainer = document.getElementById('status-container');
+        const resultsContainer = document.getElementById('results-container');
+        const recommendationsTitle = document.getElementById('recommendations-title');
+        const recommendationsOutput = document.getElementById('recommendations-output');
+
+      
+        const TMDB_API_KEY = 'bf5eb63726e4a21007c243f727730348'; // <-- PASTE YOUR KEY HERE
+
+        // --- Event Listeners ---
+        searchBtn.addEventListener('click', handleRecommendationRequest);
+        searchInput.addEventListener('keyup', (event) => {
+            if (event.key === 'Enter') {
+                handleRecommendationRequest();
+            }
+        });
+
+        /**
+         * Main handler function to orchestrate the media search and recommendation process.
+         */
+        async function handleRecommendationRequest() {
+            const query = searchInput.value.trim();
+            const apiKey = TMDB_API_KEY;
+
+            // --- Input Validation ---
+            if (!apiKey) {
+                displayMessage('error', 'The application is missing a TMDb API key. Please add it to the script.');
+                return;
+            }
+
+            if (!query) {
+                displayMessage('error', 'Please enter a movie or TV show name.');
+                searchInput.focus();
+                return;
+            }
+            
+            // Reset UI and show loading state
+            resetUI();
+            displayMessage('loading', `Searching for "${query}" and finding similar media...`);
+
+            try {
+                // 1. Find the initial movie to get its ID
+                const searchUrl = `https://api.themoviedb.org/3/search/movie?api_key=${apiKey}&query=${encodeURIComponent(query)}&include_adult=false`;
+                const searchResponse = await fetch(searchUrl);
+                if (!searchResponse.ok) {
+                    if (searchResponse.status === 401) throw new Error('Invalid TMDb API Key provided in the code.');
+                    throw new Error('Could not search for media.');
+                }
+                const searchData = await searchResponse.json();
+                
+                const initialMedia = searchData.results.find(r => r.poster_path);
+
+                if (!initialMedia) {
+                    throw new Error(`Could not find a movie matching "${query}".`);
+                }
+
+                const mediaId = initialMedia.id;
+                const mediaTitle = initialMedia.title;
+
+                // 2. Get recommendations for that media item
+                const recommendationsUrl = `https://api.themoviedb.org/3/movie/${mediaId}/recommendations?api_key=${apiKey}`;
+                const recommendationsResponse = await fetch(recommendationsUrl);
+                 if (!recommendationsResponse.ok) {
+                    throw new Error('Could not fetch recommendations for this item.');
+                }
+                const recommendationsData = await recommendationsResponse.json();
+                const recommendations = recommendationsData.results.filter(r => r.poster_path && r.overview); // Filter out items without posters or overviews
+
+                // 3. Display the results
+                if (recommendations.length === 0) {
+                     displayMessage('info', `Found "${mediaTitle}", but couldn't find any similar movies.`);
+                } else {
+                    recommendationsTitle.textContent = `Movies similar to "${mediaTitle}"`;
+                    displayRecommendations(recommendations);
+                    statusContainer.innerHTML = ''; // Clear loading message
+                }
+                resultsContainer.classList.remove('hidden'); // Show results
+            } catch (error) {
+                console.error("Processing Error:", error);
+                displayMessage('error', error.message);
+                resultsContainer.classList.add('hidden');
+            }
+        }
+
+        /**
+         * Resets the UI to its initial state before a new request.
+         */
+        function resetUI() {
+            statusContainer.innerHTML = '';
+            recommendationsOutput.innerHTML = '';
+            recommendationsTitle.textContent = 'Recommendations';
+            resultsContainer.classList.add('hidden');
+        }
+
+        /**
+         * Displays status messages (loading, error, info) to the user.
+         * @param {string} type - The type of message ('loading', 'error', 'info').
+         * @param {string} message - The message text to display.
+         */
+        function displayMessage(type, message) {
+            let colorClass = 'text-gray-400';
+            let icon = '';
+            if (type === 'error') {
+                colorClass = 'text-red-400';
+                icon = '❗️ ';
+            }
+            if (type === 'info') {
+                colorClass = 'text-blue-400';
+                 icon = 'ℹ️ ';
+            }
+            if (type === 'loading') {
+                icon = `<svg class="animate-spin -ml-1 mr-3 h-5 w-5 text-white inline" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                          <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                        </svg>`;
+            }
+            statusContainer.innerHTML = `<p class="${colorClass}">${icon}${message}</p>`;
+        }
+        
+        /**
+         * Renders the recommendation media cards in the UI.
+         * @param {Object[]} recommendations - An array of TMDb media objects.
+         */
+        function displayRecommendations(recommendations) {
+            recommendationsOutput.innerHTML = recommendations.map((item, index) => {
+                const title = item.title;
+                const releaseDate = item.release_date;
+                const year = releaseDate ? new Date(releaseDate).getFullYear() : 'N/A';
+                const posterUrl = item.poster_path ?
+                    `https://image.tmdb.org/t/p/w500${item.poster_path}` :
+                    'https://placehold.co/500x750/1f2937/6366f1?text=No+Image';
+
+                return `
+                    <div class="recommendation-card bg-gray-800 rounded-lg overflow-hidden shadow-lg border border-gray-700 transition duration-300 transform hover:-translate-y-1 hover:shadow-2xl hover:shadow-indigo-500/20 flex flex-col md:flex-row" style="animation-delay: ${index * 100}ms;">
+                        <div class="md:w-1/4 w-full">
+                            <img src="${posterUrl}" alt="Poster for ${title}" class="w-full h-full object-cover" onerror="this.onerror=null;this.src='https://placehold.co/500x750/1f2937/6366f1?text=No+Image';">
+                        </div>
+                        <div class="p-5 md:w-3/4 w-full">
+                            <h3 class="font-bold text-xl text-gray-100 mb-1">${title}</h3>
+                            <p class="text-sm text-gray-400 mb-3">${year} &bull; <span class="font-semibold">Rating: ${item.vote_average.toFixed(1)}/10</span></p>
+                            <p class="text-gray-300 text-sm overflow-hidden" style="display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical;">
+                                ${item.overview || 'No overview available.'}
+                            </p>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+    </script>
+</body>
+</html>
+
